@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>USA Resale Deals</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root{
+    --paper:#f2ead9;
+    --tag:#fff8ea;
+    --ink:#2b2620;
+    --rust:#b8481c;
+    --olive:#586f4b;
+    --line:#d8c9a3;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Courier New', Courier, monospace;
+    background:var(--paper);
+    color:var(--ink);
+    padding-bottom:90px;
+  }
+  header{
+    padding:22px 18px 14px;
+    border-bottom:2px dashed var(--line);
+  }
+  header .eyebrow{
+    font-size:11px;
+    letter-spacing:3px;
+    color:var(--rust);
+    font-weight:bold;
+  }
+  header h1{
+    margin:4px 0 2px;
+    font-size:26px;
+    letter-spacing:-0.5px;
+  }
+  header p{
+    margin:0;
+    font-size:12px;
+    color:#6b6455;
+  }
+  .search{
+    margin:14px 18px 0;
+  }
+  .search input{
+    width:100%;
+    padding:10px 12px;
+    font-family:inherit;
+    font-size:14px;
+    border:1px solid var(--line);
+    background:var(--tag);
+    border-radius:2px;
+  }
+  .grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:12px;
+    padding:16px 18px;
+  }
+  .card{
+    background:var(--tag);
+    border:1px solid var(--line);
+    border-radius:3px;
+    position:relative;
+    padding:10px 10px 12px;
+    display:flex;
+    flex-direction:column;
+  }
+  .card::before{
+    content:"";
+    position:absolute;
+    top:-6px; left:50%;
+    width:12px; height:12px;
+    background:var(--paper);
+    border:1px solid var(--line);
+    border-radius:50%;
+    transform:translateX(-50%);
+  }
+  .card .thumb{
+    width:100%;
+    aspect-ratio:1/1;
+    background:repeating-linear-gradient(45deg, #e4d8b8, #e4d8b8 6px, #ded1ad 6px, #ded1ad 12px);
+    border-radius:2px;
+    margin-bottom:8px;
+  }
+  .card .name{
+    font-size:13px;
+    font-weight:bold;
+    line-height:1.2;
+    margin-bottom:2px;
+  }
+  .card .meta{
+    font-size:11px;
+    color:#7a7263;
+    margin-bottom:6px;
+  }
+  .card .row{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    margin-top:auto;
+  }
+  .price{
+    font-size:15px;
+    font-weight:bold;
+    color:var(--rust);
+  }
+  .price .was{
+    font-size:10px;
+    color:#9a9282;
+    text-decoration:line-through;
+    font-weight:normal;
+    margin-right:4px;
+  }
+  .addbtn{
+    border:1px solid var(--olive);
+    background:transparent;
+    color:var(--olive);
+    font-family:inherit;
+    font-size:11px;
+    font-weight:bold;
+    padding:5px 9px;
+    border-radius:2px;
+  }
+  .addbtn.added{
+    background:var(--olive);
+    color:#fff;
+  }
+  .badge{
+    position:absolute;
+    top:8px; right:8px;
+    background:var(--rust);
+    color:#fff;
+    font-size:10px;
+    font-weight:bold;
+    padding:2px 6px;
+    border-radius:2px;
+    transform:rotate(3deg);
+  }
+  .cartbar{
+    position:fixed;
+    bottom:0; left:0; right:0;
+    background:var(--ink);
+    color:var(--paper);
+    padding:12px 18px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    font-size:13px;
+  }
+  .cartbar strong{ color:#fff; }
+  .empty{
+    text-align:center;
+    padding:40px 20px;
+    color:#8a8272;
+    font-size:13px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow">USA RESALE · TODAY'S TAGS</div>
+  <h1>Deal Rack</h1>
+  <p>Tap a tag to add it to your order</p>
+</header>
+
+<div class="search">
+  <input id="searchInput" type="text" placeholder="Search brand, size, item...">
+</div>
+
+<div class="grid" id="grid"></div>
+
+<div class="cartbar" id="cartbar">
+  <span id="cartLabel">0 items · $0</span>
+  <span id="cartAction" style="text-decoration:underline;">Review order →</span>
+</div>
+
+<script>
+  const tg = window.Telegram ? window.Telegram.WebApp : null;
+  if (tg) { tg.ready(); tg.expand(); }
+
+  // Sample catalog — replace with your real inventory or fetch from your backend
+  const ITEMS = [
+    {id:1, name:"Nike Air Max 90", meta:"Size 10 · Used, Good", price:68, was:110},
+    {id:2, name:"Levi's 501 Jeans", meta:"32x32 · Like New", price:34, was:60},
+    {id:3, name:"Carhartt WIP Jacket", meta:"Medium · Excellent", price:89, was:140},
+    {id:4, name:"Yeti Rambler 20oz", meta:"Used, Good", price:18, was:30},
+    {id:5, name:"North Face Puffer", meta:"Large · Very Good", price:75, was:120},
+    {id:6, name:"Ray-Ban Wayfarer", meta:"Used, Good, w/ case", price:52, was:95},
+  ];
+
+  const cart = {}; // id -> qty
+
+  function render(filter=""){
+    const grid = document.getElementById('grid');
+    const f = filter.trim().toLowerCase();
+    const list = ITEMS.filter(it =>
+      it.name.toLowerCase().includes(f) || it.meta.toLowerCase().includes(f)
+    );
+    if(!list.length){
+      grid.innerHTML = '<div class="empty" style="grid-column:1/-1">No tags match that search. Try another brand or item.</div>';
+      return;
+    }
+    grid.innerHTML = list.map(it => {
+      const off = Math.round(100 - (it.price/it.was*100));
+      const inCart = cart[it.id] > 0;
+      return `
+        <div class="card">
+          <div class="badge">-${off}%</div>
+          <div class="thumb"></div>
+          <div class="name">${it.name}</div>
+          <div class="meta">${it.meta}</div>
+          <div class="row">
+            <div class="price"><span class="was">$${it.was}</span>$${it.price}</div>
+            <button class="addbtn ${inCart ? 'added' : ''}" onclick="toggleItem(${it.id})">${inCart ? 'Added' : 'Add'}</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function toggleItem(id){
+    cart[id] = cart[id] ? 0 : 1;
+    render(document.getElementById('searchInput').value);
+    updateCartBar();
+  }
+
+  function updateCartBar(){
+    const ids = Object.keys(cart).filter(id => cart[id] > 0);
+    const count = ids.length;
+    const total = ids.reduce((sum, id) => sum + ITEMS.find(i => i.id == id).price, 0);
+    document.getElementById('cartLabel').innerHTML = `<strong>${count}</strong> item${count!==1?'s':''} · $${total}`;
+
+    if (tg) {
+      if (count > 0) {
+        tg.MainButton.setText(`Send order · $${total}`);
+        tg.MainButton.show();
+        tg.MainButton.onClick(submitOrder);
+      } else {
+        tg.MainButton.hide();
+      }
+    }
+  }
+
+  function submitOrder(){
+    const ids = Object.keys(cart).filter(id => cart[id] > 0);
+    const order = ids.map(id => {
+      const it = ITEMS.find(i => i.id == id);
+      return { id: it.id, name: it.name, price: it.price };
+    });
+    const payload = JSON.stringify({ type: "order", items: order, total: order.reduce((s,i)=>s+i.price,0) });
+
+    if (tg) {
+      tg.sendData(payload); // delivered to your bot's message handler
+      tg.close();
+    } else {
+      alert("Order (demo, not in Telegram):\n" + payload);
+    }
+  }
+
+  document.getElementById('searchInput').addEventListener('input', e => render(e.target.value));
+  document.getElementById('cartAction').addEventListener('click', () => {
+    if (Object.values(cart).some(q => q > 0)) submitOrder();
+  });
+
+  render();
+  updateCartBar();
+</script>
+
+</body>
+</html>
